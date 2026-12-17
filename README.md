@@ -8,6 +8,38 @@ This plugin supports [cross-site](http://en.wikipedia.org/wiki/Cross-origin_reso
 4. Enable - Convenient method to enable/disable CORS filter without having to delete the settings for future use.
 5. Save
 
+## Configuration as Code (JCasC)
+
+The plugin settings can be managed with the
+[Configuration as Code](https://plugins.jenkins.io/configuration-as-code/) plugin under the
+`unclassified` section. The descriptor name is `accessControlsFilter`.
+
+```yaml
+unclassified:
+  accessControlsFilter:
+    enabled: true
+    allowedOrigins: "https://app.example.com"
+    allowCredentials: false
+    allowedMethods: "GET, POST, OPTIONS"
+    allowedHeaders: "Content-Type, X-Requested-With"
+    exposedHeaders: "X-Exposed-Header"
+    maxAge: "600"
+```
+
+Fields:
+
+- `enabled`: enables or disables the CORS filter.
+- `allowedOrigins`: comma-separated list of exact origins (`scheme://host[:port]`, without a trailing
+  slash or path). Use `*` for non-credentialed wildcard CORS.
+- `allowCredentials`: boolean, defaults to `false`. Enables `Access-Control-Allow-Credentials: true`
+  for explicit origins only; it has no effect when `allowedOrigins` contains `*`.
+- `allowedMethods`: comma-separated list of methods allowed in preflight responses.
+- `allowedHeaders`: comma-separated list of request headers allowed in preflight responses. List
+  `Authorization`, `Content-Type`, or other non-simple headers explicitly if the application sends
+  them.
+- `exposedHeaders`: comma-separated list of response headers exposed to the browser.
+- `maxAge`: preflight cache duration in seconds, as a string.
+
 ## Security considerations
 
 - `Access-Control-Allow-Credentials` is disabled by default. Enable **Allow Credentials** only when
