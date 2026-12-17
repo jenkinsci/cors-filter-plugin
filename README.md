@@ -8,6 +8,17 @@ This plugin supports [cross-site](http://en.wikipedia.org/wiki/Cross-origin_reso
 4. Enable - Convenient method to enable/disable CORS filter without having to delete the settings for future use.
 5. Save
 
+## Security considerations
+
+- `Access-Control-Allow-Credentials` is disabled by default. Enable **Allow Credentials** only when
+  the listed origins are fully trusted, as they will be able to send the user's Jenkins credentials
+  with cross-origin requests.
+- When the allowed origins list contains `*`, the plugin emits the literal
+  `Access-Control-Allow-Origin: *` header and never sends `Access-Control-Allow-Credentials`, even
+  when **Allow Credentials** is enabled. The request's `Origin` header is not reflected. Configure
+  explicit origins if credentialed cross-origin access is required.
+- Responses from the filter include `Vary: Origin`.
+
 ## Request / Response examples
 
 ### Simple GET Request/response
