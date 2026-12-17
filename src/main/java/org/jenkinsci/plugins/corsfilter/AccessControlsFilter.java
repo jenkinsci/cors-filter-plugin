@@ -36,6 +36,7 @@ public class AccessControlsFilter implements Filter, Describable<AccessControlsF
     public static final DescriptorImpl DESCRIPTOR = new DescriptorImpl();
     private static final Logger LOGGER = Logger.getLogger(AccessControlsFilter.class.getCanonicalName());
     private static final String PREFLIGHT_REQUEST = "OPTIONS";
+    private static final String WILDCARD_ORIGIN = "*";
 
     @Initializer(after = InitMilestone.JOB_LOADED)
     public static void init() throws ServletException {
@@ -62,6 +63,8 @@ public class AccessControlsFilter implements Filter, Describable<AccessControlsF
             if (request instanceof HttpServletRequest && getDescriptor().isEnabled()) {
                 HttpServletRequest req = (HttpServletRequest) request;
 
+                resp.addHeader("Vary", "Origin");
+
                 /**
                  * If the request is GET, set allow origin
                  * If its pre-flight request, set allow methods
@@ -86,7 +89,10 @@ public class AccessControlsFilter implements Filter, Describable<AccessControlsF
     private void processAccessControls(HttpServletRequest req, HttpServletResponse resp) {
         String allowedOrigin = getAllowedOrigin(req);
         if (allowedOrigin != null) {
-            resp.addHeader("Access-Control-Allow-Credentials", "true");
+            // Wildcard CORS cannot be combined with credentials.
+            if (!WILDCARD_ORIGIN.equals(allowedOrigin) && getDescriptor().isAllowCredentials()) {
+                resp.addHeader("Access-Control-Allow-Credentials", "true");
+            }
             resp.addHeader("Access-Control-Allow-Origin", allowedOrigin);
             resp.addHeader("Access-Control-Allow-Methods", getDescriptor().getAllowedMethods());
             resp.addHeader("Access-Control-Allow-Headers", getDescriptor().getAllowedHeaders());
@@ -117,11 +123,11 @@ public class AccessControlsFilter implements Filter, Describable<AccessControlsF
         final List<String> allowedOriginsList = getDescriptor().getAllowedOriginsList();
 
         /**
-         * Asterix (*) means that the resource can be accessed by any domain in a cross-site manner.
-         * Should be used with caution.
+         * Asterisk (*) means that the resource can be accessed by any domain in a non-credentialed
+         * cross-site manner. Emit the literal wildcard rather than reflecting the request's Origin.
          */
-        if (allowedOriginsList.contains("*")) {
-            return origin;
+        if (allowedOriginsList.contains(WILDCARD_ORIGIN)) {
+            return WILDCARD_ORIGIN;
         }
 
         for (String allowedOrigin : allowedOriginsList) {
@@ -147,6 +153,7 @@ public class AccessControlsFilter implements Filter, Describable<AccessControlsF
     public static final class DescriptorImpl extends Descriptor<AccessControlsFilter> {
 
         private boolean enabled;
+        private boolean allowCredentials;
         private String allowedOrigins;
         private String allowedMethods;
         private String allowedHeaders;
@@ -157,6 +164,7 @@ public class AccessControlsFilter implements Filter, Describable<AccessControlsF
         public DescriptorImpl() {
             load();
             allowedOriginsList = createAllowedOriginsList(allowedOrigins);
+            warnIfWildcardWithCredentials();
         }
 
         @Override
@@ -167,6 +175,7 @@ public class AccessControlsFilter implements Filter, Describable<AccessControlsF
         public boolean configure(StaplerRequest req, JSONObject json) throws FormException {
 
             enabled = json.getBoolean("enabled");
+            allowCredentials = json.optBoolean("allowCredentials", false);
             allowedOrigins = json.getString("allowedOrigins");
             allowedMethods = json.getString("allowedMethods");
             allowedHeaders = json.getString("allowedHeaders");
@@ -174,9 +183,18 @@ public class AccessControlsFilter implements Filter, Describable<AccessControlsF
             maxAge = json.getString("maxAge");
 
             allowedOriginsList = createAllowedOriginsList(allowedOrigins);
+            warnIfWildcardWithCredentials();
 
             save();
             return super.configure(req, json);
+        }
+
+        private void warnIfWildcardWithCredentials() {
+            if (allowCredentials && allowedOriginsList.contains(WILDCARD_ORIGIN)) {
+                LOGGER.warning("CORS Filter: allowCredentials is enabled but allowedOrigins contains '*'. "
+                        + "Wildcard origins never receive Access-Control-Allow-Credentials; "
+                        + "configure explicit origins to allow credentialed requests.");
+            }
         }
 
         @VisibleForTesting
@@ -200,7 +218,8 @@ public class AccessControlsFilter implements Filter, Describable<AccessControlsF
         }
 
         public Object readResolve() throws ObjectStreamException {
-            createAllowedOriginsList(allowedOrigins);
+            allowedOriginsList = createAllowedOriginsList(allowedOrigins);
+            warnIfWildcardWithCredentials();
             return this;
         }
 
@@ -210,6 +229,14 @@ public class AccessControlsFilter implements Filter, Describable<AccessControlsF
 
         public void setEnabled(boolean enabled) {
             this.enabled = enabled;
+        }
+
+        public boolean isAllowCredentials() {
+            return allowCredentials;
+        }
+
+        public void setAllowCredentials(boolean allowCredentials) {
+            this.allowCredentials = allowCredentials;
         }
 
         public String getAllowedOrigins() {
